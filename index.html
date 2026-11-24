@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XiaoLinYa — LLM routing infrastructure</title>
+<style>
+  :root { --bg:#0b0f16; --fg:#e6edf7; --dim:#8b9bb4; --acc:#7c8cff; --line:#243044; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:16px/1.65 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei",sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:64px 24px 96px; }
+  h1 { font-size:26px; margin:0 0 6px; font-weight:650; letter-spacing:.2px; }
+  .sub { color:var(--dim); font-size:14px; margin-bottom:40px; }
+  h2 { font-size:15px; margin:40px 0 12px; color:var(--acc); font-weight:600;
+       text-transform:uppercase; letter-spacing:.6px; }
+  p { margin:0 0 14px; }
+  code { background:#141a24; border:1px solid var(--line); border-radius:4px;
+         padding:1px 5px; font-size:13.5px; font-family:ui-monospace,Consolas,monospace; }
+  ul { padding-left:20px; margin:0 0 14px; }
+  li { margin:0 0 9px; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px 18px;
+          margin:0 0 14px; background:#0f1520; }
+  .card b { display:block; margin-bottom:5px; }
+  .card span { color:var(--dim); font-size:14px; }
+  a { color:var(--acc); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  footer { margin-top:56px; padding-top:20px; border-top:1px solid var(--line);
+           color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>XiaoLinYa</h1>
+  <div class="sub">LLM routing infrastructure · self-hosted, in production</div>
+
+  <p>
+    I build the layer that keeps multi-upstream AI gateways from <b>silently</b> failing.
+    Most of my code lives in private repos; the public surface is
+    <a href="https://github.com/qweqqqqqqq/ops-console">ops-console</a>.
+  </p>
+
+  <h2>What I work on</h2>
+
+  <div class="card">
+    <b>XLauto — multi-upstream LLM router (Go, ~1.2k LoC)</b>
+    <span>Fault isolation at <code>(upstream × model)</code> granularity. Every pair is an independent
+    circuit-breaker unit with its own ok/fail/empty/timeout counters, exponential backoff and
+    concurrency cap. Four-stage fallback: ordered chain → race group → fallback chain → final retry.</span>
+  </div>
+
+  <div class="card">
+    <b>ops-console — control plane for LLM relay stacks (Python, stdlib only)</b>
+    <span>Read-only audit → whitelisted execution → rollback → evidence trail. Built for
+    New API / one-api style deployments.</span>
+  </div>
+
+  <div class="card">
+    <b>Per-account limit reverse-engineering</b>
+    <span>44,193 calls / 7B tokens over 23 days across 17 accounts. Result: the daily cap is
+    token-based (~200M tokens/account/day), not request-count-based — verified against 44
+    rate-limit events all landing in the 132.5M–199.6M band.</span>
+  </div>
+
+  <h2>Findings I keep running into</h2>
+
+  <ul>
+    <li><b>HTTP 200 is not success.</b> An agent-style backend with <code>maxTurns=1</code> accepts a
+    request carrying <code>tools</code>, tries to call one, cannot complete the turn, and returns 200
+    with an empty body. Clients that only check status codes see a hang.</li>
+    <li><b>Client cancellation must not count as upstream failure.</b> Treating
+    <code>context.Canceled</code> as a failure trips the breaker on a healthy upstream.</li>
+    <li><b>Buffering is not streaming.</b> A proxy that waits for the full response and then slices it
+    into SSE frames has first-byte time equal to total generation time. The fix is an SSE head plus
+    keepalives before the upstream answers — not a longer timeout.</li>
+    <li><b>Configuration drift is the default state.</b> A process that started before your edit is
+    running the old code. Comparing process creation time against file mtime catches it in one
+    second; <code>/health</code> returns 200 either way.</li>
+  </ul>
+
+  <h2>Elsewhere</h2>
+  <p>
+    <a href="https://github.com/qweqqqqqqq">github.com/qweqqqqqqq</a> ·
+    <a href="https://github.com/qweqqqqqqq/ops-console">ops-console</a>
+  </p>
+
+  <footer>
+    Built with no framework, no build step, no dependencies.
+  </footer>
+
+</div>
+</body>
+</html>
